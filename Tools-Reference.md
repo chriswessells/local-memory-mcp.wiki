@@ -1,467 +1,318 @@
-# Tools Reference
+# Tools reference
 
-All 29 MCP tools exposed by `local-memory-mcp`. Tools use dotted names (`memory.*`, `graph.*`).
+The v0.2.1 server advertises 29 tools through `tools/list`. Tables show input fields in required-first order. Conditional requirements appear in the descriptions. Use JSON objects for `metadata` and `properties`.
 
-Error responses always have the shape `{"code": "not_found"|"invalid_input"|"internal", "message": "..."}`.
-
----
+[First session](https://github.com/chriswessells/local-memory-mcp/wiki/First-Session) · [Migration](https://github.com/chriswessells/local-memory-mcp/wiki/Migration) · [Store deletion precautions](https://github.com/chriswessells/local-memory-mcp/wiki/Multi-Store) · [Search limitations](https://github.com/chriswessells/local-memory-mcp/wiki/Search-and-Retrieval)
 
 ## Short-term memory (events)
 
-Events are immutable records of conversation turns. They are scoped by `actor_id` and `session_id`.
+### `memory.create_event`
 
-### `memory.add_event`
+Append an immutable event to a session timeline. Use this for raw conversation turns and binary blobs that the agent should later extract insights from. Use memory.create_memory_record directly for already-extracted insights. Event type must be 'conversation' (requires content) or 'blob' (requires base64-encoded blob_data). Returns the full event with its generated ID and created_at timestamp. Supply a role for conversation events.
 
-Store an immutable conversation or blob event.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | Identifies the agent or user (e.g. `"kiro"`, `"user-123"`) |
-| `session_id` | string | yes | Groups events into a conversation |
-| `event_type` | `"conversation"` \| `"blob"` | yes | `conversation` for messages; `blob` for binary agent state |
-| `role` | `"user"` \| `"assistant"` \| `"tool"` \| `"system"` | no | Required for conversation events |
-| `content` | string | no | Message text (conversation events) |
-| `blob_data` | string | no | Base64-encoded binary data (blob events) |
-| `metadata` | string (JSON object) | no | Arbitrary key-value metadata |
-| `branch_id` | string | no | Branch UUID; omit for the main timeline |
-| `expires_at` | string (ISO 8601) | no | Optional TTL; event is deleted by `memory.delete_expired` after this time |
-
-Returns the stored event object.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `session_id` | string | Yes | Identifies the conversation session. Use a stable per-conversation UUID. |
+| `event_type` | `conversation`, `blob` | Yes |  |
+| `blob_data` | string | No | Base64-encoded binary data. Required when event_type is 'blob'. |
+| `branch_id` | string | No |  |
+| `content` | string | No |  |
+| `expires_at` | string | No | ISO 8601 UTC timestamp for event expiry, e.g. '2025-01-15T14:30:00Z'. Optional. |
+| `metadata` | object | No | JSON object stored as-is, e.g. {"source":"user"}. |
+| `role` | `user`, `assistant`, `tool`, `system` | No |  |
 
 ### `memory.get_event`
 
-Retrieve a single event by ID.
+Fetch a single event by its UUID. Use this when you have an event_id and need the full event object. Use memory.list_events instead for all events in a session. Returns the full event object including blob_data (base64-encoded) if present.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | Must match the event's actor |
-| `event_id` | string | yes | UUID of the event |
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `event_id` | string | Yes | UUID of the event, returned by memory.create_event or memory.list_events. |
 
-Returns the event object or `not_found`.
+### `memory.list_events`
 
----
+List events for an actor + session, ordered chronologically (oldest first). Use this for windowed reads of a conversation timeline. Use memory.get_event for a single event by ID, and memory.list_sessions to enumerate the sessions belonging to an actor. Supports branch filter, time range, and limit/offset pagination.
 
-### `memory.get_events`
-
-Retrieve events in chronological order.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `session_id` | string | yes | |
-| `branch_filter` | string | no | `"all"` (default), `"main"` (main timeline only), or a branch UUID |
-| `limit` | integer | no | Max results (default 50) |
-| `offset` | integer | no | Pagination offset |
-| `before` | string (ISO 8601) | no | Return events before this timestamp |
-| `after` | string (ISO 8601) | no | Return events after this timestamp |
-
-Returns `{"events": [...]}`.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `session_id` | string | Yes | Identifies the conversation session. Use a stable per-conversation UUID. |
+| `after` | string | No | ISO 8601 UTC timestamp to bound the event query window, e.g. '2025-01-15T14:30:00Z'. |
+| `before` | string | No | ISO 8601 UTC timestamp to bound the event query window, e.g. '2025-01-15T14:30:00Z'. |
+| `branch_filter` | string | No | Branch filter: 'all' (default), 'main' (main timeline only), or a specific branch ID. |
+| `limit` | integer | No |  |
+| `offset` | integer | No |  |
 
 ### `memory.list_sessions`
 
-List distinct sessions for an actor with event counts and date ranges.
+Enumerate all sessions for an actor, ordered by last event time descending. Use this to discover session IDs. Use memory.list_events for events within a session. Returns session summaries with event counts and date ranges.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `limit` | integer | no | Default 50 |
-| `offset` | integer | no | |
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `limit` | integer | No |  |
+| `offset` | integer | No |  |
 
-Returns `{"sessions": [{session_id, event_count, first_event_at, last_event_at}]}`.
+### `memory.delete_expired_events`
 
----
+Delete all events whose expires_at timestamp is in the past. Use this as a periodic maintenance operation to reclaim storage. No parameters required. Returns a JSON object with the count of deleted events.
 
-### `memory.delete_expired`
-
-Remove all events past their `expires_at`. No parameters.
-
-Returns `{"deleted": <count>}`.
-
----
+Pass `{}`.
 
 ## Long-term memory
 
-Memories are persistent extracted insights. They support full-text search (FTS5) and vector similarity search (sqlite-vec).
+### `memory.create_memory_record`
 
-### `memory.store`
+Create a long-term memory record for an actor. Use this when the agent has extracted an insight worth retaining beyond the current session. Use memory.create_event for raw conversation turns instead. The optional 384-dim embedding is caller-computed — the server does not generate embeddings. Returns the created record with its generated ID.
 
-Store an extracted insight.
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `content` | string | Yes |  |
+| `strategy` | string | Yes | Free-form label for how this memory was produced. Suggested: 'summarization', 'user_preference', 'semantic', 'verbatim', 'extraction'. |
+| `embedding` | number[384] | No | Caller-computed float array (384 dims). Omit for FTS-only search. Server does not generate embeddings. |
+| `metadata` | object | No | JSON object stored as-is, e.g. {"source":"user"}. |
+| `namespace` | string | No | Slash-separated path grouping related memories, e.g. '/user/alice/preferences'. |
+| `source_session_id` | string | No |  |
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `content` | string | yes | The insight text |
-| `strategy` | string | yes | `"semantic"`, `"summary"`, `"user_preference"`, or `"custom"` |
-| `namespace` | string | no | Hierarchical path (e.g. `/project/facts`). Defaults to `"default"` |
-| `metadata` | string (JSON object) | no | |
-| `source_session_id` | string | no | Session that produced this insight |
-| `embedding` | float[384] | no | 384-dimensional embedding vector for semantic recall |
+### `memory.get_memory_record`
 
-Returns the stored memory object.
+Fetch a single memory record by its UUID. Use this when you have a memory_record_id. Use memory.retrieve_memory_records to search by content, or memory.list_memory_records to enumerate by namespace or strategy. Returns the full record including content, strategy, namespace, and validity.
 
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `memory_record_id` | string | Yes | UUID of the memory record, returned by memory.create_memory_record or memory.list_memory_records. |
 
-### `memory.get`
+### `memory.retrieve_memory_records`
 
-Retrieve a single memory by ID.
+Search memory records for an actor by text query, embedding vector, or hybrid (Reciprocal Rank Fusion). Use this when you have a query and want relevance-ranked results. Use memory.list_memory_records instead for filtered enumeration. At least one of search_query or embedding must be provided. Embeddings are caller-computed 384-dim float32 vectors — the server does not generate them. Returns ranked memory records with scores; scores are not comparable across modes.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `memory_id` | string | yes | UUID |
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `embedding` | number[384] | No | Caller-computed float array (384 dims). Omit for FTS-only search. Server does not generate embeddings. |
+| `namespace` | string | No | Slash-separated path grouping related memories, e.g. '/user/alice/preferences'. |
+| `namespace_prefix` | string | No | Namespace prefix to filter results. Returns memories whose namespace starts with this value. |
+| `search_query` | string | No | Keyword query for full-text search. At least one of search_query or embedding must be provided. |
+| `strategy` | string | No | Free-form label for how this memory was produced. Suggested: 'summarization', 'user_preference', 'semantic', 'verbatim', 'extraction'. |
+| `top_k` | integer | No | Maximum number of results to return. Corresponds to AgentCore topK. Default: 10. |
 
-Returns the memory object or `not_found`.
+### `memory.update_memory_record`
 
----
+Update or invalidate a memory record. Use this to supersede an outdated record with new content (action 'update' — creates a replacement and marks the old one invalid) or to retire a record entirely (action 'invalidate' — no replacement). Use memory.delete_memory_record instead if you want hard deletion with no audit trail. The immutable audit trail of superseded records preserves history for replay.
 
-### `memory.recall`
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `memory_record_id` | string | Yes | UUID of the memory record, returned by memory.create_memory_record or memory.list_memory_records. |
+| `action` | `update`, `invalidate` | Yes | Action to perform: 'update' (replaces content, requires new_content) or 'invalidate' (marks the record superseded with no replacement). |
+| `new_content` | string | No | Replacement content. Required when action is 'update'. |
+| `new_embedding` | number[384] | No | Caller-computed float array (384 dims). Omit for FTS-only search. Server does not generate embeddings. |
 
-Search memories by text (FTS5), vector similarity, or both (hybrid RRF). At least one of `query` or `embedding` is required.
+### `memory.list_memory_records`
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `query` | string | no | Full-text search query |
-| `embedding` | float[384] | no | Query vector for semantic similarity |
-| `namespace` | string | no | Exact namespace filter |
-| `namespace_prefix` | string | no | Prefix filter (e.g. `/project` matches `/project/facts`) |
-| `strategy` | string | no | Filter by strategy |
-| `limit` | integer | no | Default 10, max 100 |
+Enumerate memory records with optional filters (namespace, namespace_prefix, strategy, valid_only). Use this for filtered enumeration when you need all matching records in insertion order. Use memory.retrieve_memory_records for ranked search by keyword or meaning instead. Results ordered by created_at descending; supports limit/offset pagination.
 
-When both `query` and `embedding` are provided, results are ranked with Reciprocal Rank Fusion (RRF). Returns `{"memories": [...], "search_mode": "hybrid"|"fts"|"vector"}`.
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `limit` | integer | No |  |
+| `namespace` | string | No | Slash-separated path grouping related memories, e.g. '/user/alice/preferences'. |
+| `namespace_prefix` | string | No | Namespace prefix to filter results. Returns memories whose namespace starts with this value. |
+| `offset` | integer | No |  |
+| `strategy` | string | No | Free-form label for how this memory was produced. Suggested: 'summarization', 'user_preference', 'semantic', 'verbatim', 'extraction'. |
+| `valid_only` | boolean | No | Filter to valid (non-consolidated) memories only. Default: true. Pass false to include superseded memories. |
 
----
+### `memory.delete_memory_record`
 
-### `memory.consolidate`
+Hard-delete a memory record and its embedding permanently. No recovery is possible. Use this only when data must be removed entirely. Use memory.update_memory_record instead to supersede a record while keeping an audit trail. Returns {"deleted": true} on success.
 
-Update or invalidate a memory. On update, the old memory is marked `is_valid=false` with `superseded_by` pointing to the new one — preserving an audit trail.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `memory_id` | string | yes | UUID of the memory to consolidate |
-| `action` | `"update"` \| `"invalidate"` | yes | |
-| `new_content` | string | no | Required when `action` is `"update"` |
-| `new_embedding` | float[384] | no | Embedding for the replacement memory |
-
-Returns the new memory object (for `update`) or `{"invalidated": true}`.
-
----
-
-### `memory.list`
-
-List memories with optional filters.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `namespace` | string | no | Exact namespace filter |
-| `namespace_prefix` | string | no | Prefix filter |
-| `strategy` | string | no | |
-| `valid_only` | boolean | no | Default `true` — excludes superseded memories |
-| `limit` | integer | no | Default 50 |
-| `offset` | integer | no | |
-
-Returns `{"memories": [...]}`.
-
----
-
-### `memory.delete`
-
-Hard-delete a memory and all its graph edges.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `memory_id` | string | yes | |
-
-Returns `{"deleted": true}`.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `memory_record_id` | string | Yes | UUID of the memory record, returned by memory.create_memory_record or memory.list_memory_records. |
 
 ## Knowledge graph
 
-Graph tools link memories with typed, directed relationships. These are local-only — not in AgentCore Memory.
+### `graph.create_edge`
 
-### `graph.add_edge`
+Create a directed, labeled edge between two memory records. Use this to record typed relationships ('supersedes', 'references', 'contradicts') between extracted insights for graph traversal. Both records must belong to the same actor; self-edges are rejected. Returns the full edge object with its generated ID.
 
-Create a directed, labeled relationship between two memories.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | Must own both memories |
-| `from_memory_id` | string | yes | Source memory UUID |
-| `to_memory_id` | string | yes | Target memory UUID |
-| `label` | string | yes | Relationship type (e.g. `"uses"`, `"depends_on"`, `"related_to"`) |
-| `properties` | string (JSON object) | no | Edge metadata |
-
-Returns the created edge object.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `from_memory_record_id` | string | Yes | UUID of the source memory record, returned by memory.create_memory_record. |
+| `to_memory_record_id` | string | Yes | UUID of the target memory record, returned by memory.create_memory_record. |
+| `label` | string | Yes |  |
+| `properties` | object | No | JSON object of edge properties, e.g. {"weight":0.9}. Optional. |
 
 ### `graph.get_neighbors`
 
-Get directly connected memories.
+Return the direct neighbors (one hop) of a memory record in the knowledge graph. Use this to find immediately connected records. Use graph.traverse instead for multi-hop traversal. Direction: 'out' (default), 'in', or 'both'. Returns edges and connected memory records.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `memory_id` | string | yes | |
-| `direction` | `"out"` \| `"in"` \| `"both"` | no | Default `"both"` |
-| `label` | string | no | Filter by edge label |
-| `limit` | integer | no | Default 50 |
-
-Returns `{"neighbors": [{memory, edge}]}`.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `memory_record_id` | string | Yes | UUID of the memory record, returned by memory.create_memory_record or memory.list_memory_records. |
+| `direction` | `out`, `in`, `both` | No | Direction: 'out' (default), 'in', or 'both'. |
+| `label` | string | No |  |
+| `limit` | integer | No |  |
 
 ### `graph.traverse`
 
-Multi-hop BFS traversal via recursive CTEs.
+Walk the knowledge graph from a starting memory record up to a given depth. Use this for multi-hop exploration of connected memories. Use graph.get_neighbors instead for direct neighbors only (one hop). Direction: 'out' (default), 'in', or 'both'. Max depth 5. Returns visited memory records with depth and path.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `start_memory_id` | string | yes | Starting node UUID |
-| `max_depth` | integer | no | Default 2, max 5 |
-| `label` | string | no | Filter edges by label |
-| `direction` | `"out"` \| `"in"` \| `"both"` | no | Default `"out"` |
-
-Returns `{"nodes": [...], "edges": [...], "depth_reached": N}`. Caps at 1000 visited nodes.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `start_memory_record_id` | string | Yes | UUID of the memory record to start traversal from, returned by memory.create_memory_record or memory.list_memory_records. |
+| `direction` | `out`, `in`, `both` | No | Direction: 'out' (default), 'in', or 'both'. |
+| `label` | string | No |  |
+| `max_depth` | integer | No | Maximum traversal depth. Default: 2, max: 5. |
 
 ### `graph.update_edge`
 
-Update an edge's label or properties.
+Update an edge's label and/or properties. At least one of label or properties must be provided. Use graph.create_edge to add new edges and graph.delete_edge to remove them. Returns the updated edge object.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `edge_id` | string | yes | |
-| `label` | string | no | New label |
-| `properties` | string (JSON object) | no | New properties (replaces existing) |
-
-Returns the updated edge object.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `edge_id` | string | Yes | UUID of the edge, returned by graph.create_edge or graph.get_neighbors. |
+| `label` | string | No |  |
+| `properties` | object | No | JSON object of edge properties, e.g. {"weight":0.9}. Optional. |
 
 ### `graph.delete_edge`
 
-Delete a relationship.
+Delete an edge by ID, scoped to the given actor. Returns {"deleted": true} on success.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `edge_id` | string | yes | |
-
-Returns `{"deleted": true}`.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `edge_id` | string | Yes | UUID of the edge, returned by graph.create_edge or graph.get_neighbors. |
 
 ### `graph.list_labels`
 
-List all distinct edge labels with counts. No parameters (scoped to `actor_id` implicitly).
+List all distinct edge labels used by the given actor, with their occurrence counts, ordered by count descending. Use this to discover what relationship types exist in the graph before traversing.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
 
-Returns `{"labels": [{label, count}]}`.
+### `graph.get_stats`
 
----
+Get graph statistics for the given actor: total edge count, label distribution, and top 10 most-connected memory records. Use this to understand the shape of the knowledge graph before traversal.
 
-### `graph.stats`
-
-Edge count, label distribution, most-connected memories.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-
-Returns `{"edge_count": N, "label_distribution": {...}, "most_connected": [...]}`.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
 
 ## Namespaces
 
 ### `memory.create_namespace`
 
-Create a namespace (hierarchical path).
+Register a namespace with optional description. Idempotent — if the namespace already exists, returns the existing entry unchanged. Namespace names are UTF-8 strings up to 512 bytes, e.g. '/user/alice/preferences'. Must not contain control characters. Use memory.delete_namespace to bulk-delete all memories in a namespace.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `name` | string | yes | Path like `/project/preferences` |
-| `description` | string | no | |
-
-Returns the namespace object.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string | Yes | Namespace path, e.g. '/user/alice/preferences'. Up to 512 bytes (UTF-8). Must not contain control characters. |
+| `description` | string | No |  |
 
 ### `memory.list_namespaces`
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `prefix` | string | no | Filter by path prefix |
+List registered namespaces ordered alphabetically. Only namespaces explicitly created via memory.create_namespace are returned — not all namespaces referenced by memories. Supports optional prefix filter and limit/offset pagination.
 
-Returns `{"namespaces": [...]}`.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `limit` | integer | No |  |
+| `offset` | integer | No |  |
+| `prefix` | string | No | If provided, return only namespaces whose name starts with this prefix. |
 
 ### `memory.delete_namespace`
 
-Delete a namespace and all its memories (cascading).
+Deletes the named actor’s records in this exact namespace and removes the shared registry entry. Other actors’ records remain.
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `name` | string | yes | |
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `name` | string | Yes |  |
 
-Returns `{"deleted": true}`.
+## Session tools (checkpoints & branches)
 
----
+### `memory.create_checkpoint`
 
-## Session management
+Create a named checkpoint at a specific event within a session. Checkpoints are named snapshots used for workflow resumption and conversation bookmarks. Name must be unique per session. Use memory.list_checkpoints to enumerate existing checkpoints. Returns the created checkpoint object.
 
-### `memory.checkpoint`
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `session_id` | string | Yes | Identifies the conversation session. Use a stable per-conversation UUID. |
+| `name` | string | Yes | Short label for this checkpoint, e.g. 'before-refactor'. Max 64 chars. |
+| `event_id` | string | Yes | UUID of the event, returned by memory.create_event or memory.list_events. |
+| `metadata` | object | No | JSON object stored as-is, e.g. {"source":"user"}. |
 
-Create a named snapshot of conversation state at a specific event.
+### `memory.create_branch`
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `session_id` | string | yes | |
-| `actor_id` | string | yes | |
-| `name` | string | yes | Human-readable checkpoint name (unique per session) |
-| `event_id` | string | yes | The event this checkpoint points to |
-| `metadata` | string (JSON object) | no | |
+Fork a conversation by creating a branch from a specific event. Branches enable alternative conversation paths, message editing, and what-if scenarios. Returns the created branch object with its ID to use as branch_id in memory.create_event. Use memory.list_branches to enumerate branches.
 
-Returns the checkpoint object.
-
----
-
-### `memory.branch`
-
-Fork a conversation from any event, creating an alternative timeline.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `session_id` | string | yes | |
-| `actor_id` | string | yes | |
-| `root_event_id` | string | yes | The event from which to fork |
-| `name` | string | no | Optional branch name |
-| `parent_branch_id` | string | no | For nested branches; omit to fork from main |
-
-Returns the branch object. New events on this branch use `branch_id` from this response.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `session_id` | string | Yes | Identifies the conversation session. Use a stable per-conversation UUID. |
+| `root_event_id` | string | Yes | UUID of the event to fork from, returned by memory.create_event or memory.list_events. |
+| `name` | string | No | Name of the new branch, e.g. 'experiment-a'. Max 64 chars. |
+| `parent_branch_id` | string | No |  |
 
 ### `memory.list_checkpoints`
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `session_id` | string | yes | |
-| `limit` | integer | no | Default 50 |
-| `offset` | integer | no | |
+List all checkpoints for a session, ordered by creation time. Returns an array of checkpoint objects with names and event IDs. Use memory.create_checkpoint to add new checkpoints.
 
-Returns `{"checkpoints": [...]}`.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `session_id` | string | Yes | Identifies the conversation session. Use a stable per-conversation UUID. |
+| `limit` | integer | No |  |
+| `offset` | integer | No |  |
 
 ### `memory.list_branches`
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | yes | |
-| `session_id` | string | yes | |
-| `limit` | integer | no | Default 50 |
-| `offset` | integer | no | |
+List branches for a session, ordered by creation time. Returns an array of branch objects including their root event IDs and optional names. Use the returned branch id as branch_id in memory.create_event. Use memory.create_branch to add new branches.
 
-Returns `{"branches": [...]}`.
-
----
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `actor_id` | string | Yes | Stable identifier scoping all data access for one user or agent. See server instructions for how to choose. |
+| `session_id` | string | Yes | Identifies the conversation session. Use a stable per-conversation UUID. |
+| `limit` | integer | No |  |
+| `offset` | integer | No |  |
 
 ## Store management
 
-These tools are local-only — not in AgentCore Memory. One store is active at a time.
+### `store.switch`
 
-### `memory.switch_store`
+Switch the active SQLite store, creating it if it does not exist. Use this to isolate memory across projects, environments, or tenants — each store is a separate .db file. The previously active store is checkpointed and closed before the switch. Store names must be 1–64 alphanumeric characters (plus hyphens/underscores). Idempotent — switching to the already-active store is a no-op. Returns the new active store name. Does not require actor_id.
 
-Close the current store and open a named store (creates it if new).
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string | Yes | Store name: 1–64 alphanumeric characters plus hyphens and underscores (e.g. 'project-alpha'). |
 
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `name` | string | yes | Store name (alphanumeric, hyphens, underscores) |
+### `store.current`
 
-Returns `{"store": "<name>"}`.
+Return the name of the currently active store. Returns a JSON object with the store name, or null if no store is open. Does not require actor_id.
 
----
+Pass `{}`.
 
-### `memory.current_store`
+### `store.list`
 
-Return the name of the active store. No parameters.
+List all stores in the base directory with their names and sizes in bytes. Returns an array of store info objects sorted alphabetically by name. Does not require actor_id.
 
-Returns `{"store": "<name>"}`.
+Pass `{}`.
 
----
+### `store.delete`
 
-### `memory.list_stores`
+Deletes the database and its sidecars. Read the [active-store warnings](https://github.com/chriswessells/local-memory-mcp/wiki/Multi-Store) before use.
 
-List all stores with file sizes. No parameters.
-
-Returns `[{name, path, size_bytes}]`.
-
----
-
-### `memory.delete_store`
-
-Delete a store file. Cannot delete the currently active store.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `name` | string | yes | |
-
-Returns `{"deleted": true}`.
-
----
-
-## Utility
-
-### `memory.stats`
-
-Counts and sizes for the active store.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | no | Scope counts to a single actor |
-
-Returns `{event_count, memory_count, edge_count, session_count, namespace_count, db_size_bytes}`.
-
----
-
-### `memory.export`
-
-Export memories and edges as JSON.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `actor_id` | string | no | Scope to a single actor; omit for full export |
-| `format` | string | no | Currently only `"json"` |
-
-Returns a JSON export object.
-
----
-
-### `memory.import`
-
-Import memories and edges from a JSON export.
-
-| Parameter | Type | Required | Description |
-|-----------|------|----------|-------------|
-| `data` | string | yes | JSON export string |
-| `format` | string | no | Currently only `"json"` |
-
-Returns `{"imported": {memories: N, edges: N}}`.
+| Argument | Type | Required | Notes |
+|---|---|---|---|
+| `name` | string | Yes | Name of the store to delete. Cannot be the currently active store. |

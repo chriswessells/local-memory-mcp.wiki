@@ -108,3 +108,5 @@ Update these as you work. Log time in `TIME_LOG.md`. Record new architectural de
 - No error handling for scenarios that can't happen — trust the type system
 - `thiserror` for all error types; `MemoryError` is the single crate error enum
 - All validation at input boundaries (`events.rs`, `memories.rs`, etc.) — never in `db.rs`
+
+See the [development guide](https://github.com/chriswessells/local-memory-mcp/blob/91ee8f7d584d728a7ad4e9c65d29af0d7862053e/DEVELOP.md) and [specification index](https://github.com/chriswessells/local-memory-mcp/wiki/Specification-Index).

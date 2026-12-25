@@ -71,7 +71,7 @@ stdio is Kiro's native MCP transport. The binary is launched on demand and commu
 
 AgentCore Memory automatically extracts insights from events using a managed LLM pipeline. Locally, there is no managed LLM.
 
-**Decision**: The agent calls `memory.store` with the insight text. The server is a storage layer, not an intelligence layer. This keeps the server dependency-free and lets the agent use whatever model it has access to.
+**Decision**: The agent calls `memory.create_memory_record` with the insight text. The server is a storage layer, not an intelligence layer. This keeps the server dependency-free and lets the agent use whatever model it has access to.
 
 ---
 

@@ -44,7 +44,7 @@
 | Language | Rust | Single compiled binary, no runtime deps, safe, fast |
 | Database | SQLite (bundled via rusqlite) | Embedded, single-file, public domain, ACID |
 | Full-text search | FTS5 (built into SQLite) | BM25 ranking, prefix queries, no extra deps |
-| Vector search | sqlite-vec | Embeddable HNSW index, no external service |
+| Vector search | sqlite-vec | Embedded vector search, no external service |
 | Graph | SQLite edges table + recursive CTEs | Multi-hop traversal without graph DB overhead |
 | MCP SDK | `rmcp` crate | Official Rust MCP SDK, macro-driven tool definitions |
 | Transport | stdio | Kiro's native MCP transport, launched on demand |
@@ -112,10 +112,10 @@ SQLite operations are sub-millisecond at typical scale, making the mutex accepta
 
 ## Search architecture
 
-`memory.recall` supports three modes:
+`memory.retrieve_memory_records` supports three modes:
 
-1. **FTS5 only** — `query` provided, no `embedding`. Full-text BM25 search.
-2. **Vector only** — `embedding` provided, no `query`. HNSW nearest-neighbor via sqlite-vec.
+1. **FTS5 only** — `search_query` provided, no `embedding`. Full-text BM25 search.
+2. **Vector only** — `embedding` provided, no `search_query`. L2 nearest-neighbor via sqlite-vec.
 3. **Hybrid** — both provided. FTS5 and vector results are independently ranked then fused with **Reciprocal Rank Fusion (RRF)** into a single result list. Falls back to vector-only if FTS5 returns no results.
 
 Embeddings are 384-dimensional float32 vectors (matches `all-MiniLM-L6-v2`). The caller generates and provides them — the server only stores and queries.
@@ -147,14 +147,5 @@ Embeddings are 384-dimensional float32 vectors (matches `all-MiniLM-L6-v2`). The
 
 ---
 
-## Performance characteristics
 
-| Operation | Typical latency |
-|-----------|----------------|
-| Startup | < 10ms |
-| Store switch | < 20ms |
-| Event write | ~1μs |
-| FTS5 search | < 1ms (thousands of memories) |
-| Vector search | < 1ms (< 100K vectors, HNSW) |
-| Graph traversal | < 1ms (2-3 hops, thousands of edges) |
-| Binary size | ~5–10MB (SQLite + sqlite-vec bundled) |
+See [search limitations](https://github.com/chriswessells/local-memory-mcp/wiki/Search-and-Retrieval) and the [implementation specs](https://github.com/chriswessells/local-memory-mcp/wiki/Specification-Index).

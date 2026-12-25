@@ -10,11 +10,11 @@ No embeddings required. Uses FTS5 full-text search.
 
 ```
 You have access to a persistent memory system. Use it to:
-- Store conversation events: memory.add_event (actor_id, session_id, role, content, event_type="conversation")
-- Extract and store insights: memory.store (actor_id, content, strategy, namespace)
-- Recall relevant memories: memory.recall (actor_id, query, namespace)
+- Store conversation events: memory.create_event (actor_id, session_id, role, content, event_type="conversation")
+- Extract and store insights: memory.create_memory_record (actor_id, content, strategy, namespace)
+- Recall relevant memories: memory.retrieve_memory_records (actor_id, search_query, namespace)
 - List past sessions: memory.list_sessions (actor_id)
-- Consolidate outdated memories: memory.consolidate (memory_id, action)
+- Consolidate outdated memories: memory.update_memory_record (actor_id, memory_record_id, action)
 
 Use actor_id="<your-name-or-id>" consistently across sessions.
 
@@ -35,14 +35,14 @@ If your agent can generate embeddings, add vector recall for better relevance.
 
 ```
 You have access to a persistent memory system. Use it to:
-- Store conversation events: memory.add_event (actor_id, session_id, role, content, event_type="conversation")
-- Extract and store insights: memory.store (actor_id, content, strategy, namespace, embedding)
-- Recall relevant memories: memory.recall (actor_id, query, embedding, namespace)
+- Store conversation events: memory.create_event (actor_id, session_id, role, content, event_type="conversation")
+- Extract and store insights: memory.create_memory_record (actor_id, content, strategy, namespace, embedding)
+- Recall relevant memories: memory.retrieve_memory_records (actor_id, search_query, embedding, namespace)
 - List past sessions: memory.list_sessions (actor_id)
-- Consolidate outdated memories: memory.consolidate (memory_id, action, new_content, new_embedding)
+- Consolidate outdated memories: memory.update_memory_record (actor_id, memory_record_id, action, new_content, new_embedding)
 
 When storing or recalling memories, generate a 384-dimensional embedding for the content using
-your embedding model (e.g. all-MiniLM-L6-v2). Pass both "query" and "embedding" to memory.recall
+your embedding model (e.g. all-MiniLM-L6-v2). Pass both "search_query" and "embedding" to memory.retrieve_memory_records
 for hybrid search — the results are ranked with Reciprocal Rank Fusion.
 
 Use actor_id="<your-name-or-id>" consistently across sessions.
@@ -57,29 +57,29 @@ You have access to a persistent local memory system (local-memory-mcp). Use it a
 
 ## Short-term memory
 Store every conversation turn as an event:
-  memory.add_event(actor_id, session_id, event_type="conversation", role, content)
+  memory.create_event(actor_id, session_id, event_type="conversation", role, content)
 
 At session start, retrieve recent context:
-  memory.get_events(actor_id, session_id, limit=20)
+  memory.list_events(actor_id, session_id, limit=20)
   memory.list_sessions(actor_id, limit=5)
 
 ## Long-term memory
 After each session, extract key insights:
-  memory.store(actor_id, content, strategy, namespace)
+  memory.create_memory_record(actor_id, content, strategy, namespace)
 
 At session start, hydrate context with relevant memories:
-  memory.recall(actor_id, query=<topic>, namespace_prefix="/project")
-  memory.list(actor_id, namespace="/user/preferences", strategy="user_preference")
+  memory.retrieve_memory_records(actor_id, search_query=<topic>, namespace_prefix="/project")
+  memory.list_memory_records(actor_id, namespace="/user/preferences", strategy="user_preference")
 
 Consolidate when insights become outdated:
-  memory.consolidate(memory_id, action="update", new_content=...)
-  memory.consolidate(memory_id, action="invalidate")
+  memory.update_memory_record(actor_id, memory_record_id, action="update", new_content=...)
+  memory.update_memory_record(actor_id, memory_record_id, action="invalidate")
 
 ## Knowledge graph
 When you identify relationships between memories, link them:
-  graph.add_edge(actor_id, from_memory_id, to_memory_id, label)
-  graph.get_neighbors(actor_id, memory_id, direction="both")
-  graph.traverse(actor_id, start_memory_id, max_depth=2)
+  graph.create_edge(actor_id, from_memory_record_id, to_memory_record_id, label)
+  graph.get_neighbors(actor_id, memory_record_id, direction="both")
+  graph.traverse(actor_id, start_memory_record_id, max_depth=2)
 
 Use descriptive labels: "uses", "depends_on", "related_to", "authored_by", "part_of".
 
@@ -107,17 +107,17 @@ Use actor_id="<your-name-or-id>" consistently across all sessions.
 ```
 # At session START:
 1. memory.list_sessions(actor_id) → find recent sessions
-2. memory.recall(actor_id, query=<current topic>) → load relevant long-term memories
-3. memory.list(actor_id, namespace="/user/preferences") → load preferences
-4. memory.get_events(actor_id, session_id=<last_session>) → load recent events
+2. memory.retrieve_memory_records(actor_id, search_query=<current topic>) → load relevant long-term memories
+3. memory.list_memory_records(actor_id, namespace="/user/preferences") → load preferences
+4. memory.list_events(actor_id, session_id=<last_session>) → load recent events
 
 # During session:
-5. memory.add_event(actor_id, session_id, ...) → log each turn
+5. memory.create_event(actor_id, session_id, ...) → log each turn
 
 # At session END:
-6. memory.store(actor_id, content=<summary>, strategy="summary", namespace="/session/<id>/summary")
-7. memory.store(actor_id, content=<key fact>, strategy="semantic") → extract insights
-8. memory.consolidate(memory_id, action="update") → update outdated memories
+6. memory.create_memory_record(actor_id, content=<summary>, strategy="summary", namespace="/session/<id>/summary")
+7. memory.create_memory_record(actor_id, content=<key fact>, strategy="semantic") → extract insights
+8. memory.update_memory_record(actor_id, memory_record_id, action="update", new_content=...) → update outdated memories
 ```
 
 ---
@@ -141,7 +141,7 @@ Adopt a consistent namespace structure so recall queries stay precise:
 
 `local-memory-mcp` uses the same conceptual model as Amazon Bedrock AgentCore Memory. An agent prompt written for AgentCore works here with no changes. The only differences visible to an agent:
 
-1. **Extraction is explicit** — call `memory.store` instead of waiting for async extraction
+1. **Extraction is explicit** — call `memory.create_memory_record` instead of waiting for async extraction
 2. **Embeddings are caller-provided** — generate and pass vectors yourself
-3. **Store management tools exist** — `memory.switch_store`, `memory.list_stores` are local-only; ignore them if targeting both backends
+3. **Store management tools exist** — `store.switch`, `store.list` are local-only; ignore them if targeting both backends
 4. **Graph tools are additive** — `graph.*` tools are local-only; guard with `if available`

@@ -26,23 +26,6 @@ kiro-cli mcp add \
   --command ~/.local/bin/local-memory-mcp
 ```
 
-### Claude Code
-
-Edit `~/.claude/settings.json` (global) or `.claude/settings.json` (project):
-
-```json
-{
-  "mcpServers": {
-    "local-memory": {
-      "command": "/Users/you/.local/bin/local-memory-mcp",
-      "args": []
-    }
-  }
-}
-```
-
----
-
 ## Environment variables
 
 | Variable | Default | Description |
@@ -86,17 +69,6 @@ In MCP config:
 ## Logging
 
 All logs go to **stderr**. MCP uses stdout for JSON-RPC — the two never mix.
-
-Logs are structured (tracing-subscriber format):
-
-```
-2026-04-27T14:00:01Z  INFO local_memory_mcp: local-memory-mcp started store=default
-2026-04-27T14:00:02Z  INFO local_memory_mcp: request completed tool=memory.recall
-```
-
-Set `RUST_LOG=debug` to see per-query timings.
-
----
 
 ## Startup behavior
 

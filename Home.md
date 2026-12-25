@@ -1,45 +1,32 @@
 # local-memory-mcp
 
-A local agent memory MCP server. Single compiled Rust binary, SQLite embedded, no cloud dependencies, no Docker, no runtime. Plug it into Kiro or Claude Code and your agent remembers across sessions.
+Give an MCP client persistent local memory using a Rust executable and SQLite. The server records conversation events, stores facts selected by the agent and connects related records in a graph. Text search works without an embedding model.
 
-Inspired by Amazon Bedrock AgentCore Memory — same conceptual model, runs entirely on your machine.
+**New here?** [Install the server](https://github.com/chriswessells/local-memory-mcp/wiki/Installation), [connect a client](https://github.com/chriswessells/local-memory-mcp/wiki/Configuration), then [save and retrieve your first decision](https://github.com/chriswessells/local-memory-mcp/wiki/First-Session).
 
----
+**Using v0.2.1?** Before deleting a store, review the [known deletion risks](https://github.com/chriswessells/local-memory-mcp/wiki/Multi-Store). If a search misses a record, see [retrieval troubleshooting](https://github.com/chriswessells/local-memory-mcp/wiki/Search-and-Retrieval).
 
-## What it does
+**Start here**
 
-- **Short-term memory** — stores conversation events (messages, blobs) scoped by actor and session
-- **Long-term memory** — stores extracted insights with full-text and vector similarity search
-- **Knowledge graph** — typed, traversable relationships between memories
-- **Namespaces** — hierarchical organization (`/project/facts`, `/user/preferences`)
-- **Sessions** — checkpoints and branches for conversation state management
-- **Multi-store** — isolated SQLite files per project or context
+- [Installation](https://github.com/chriswessells/local-memory-mcp/wiki/Installation)
+- [Configuration](https://github.com/chriswessells/local-memory-mcp/wiki/Configuration)
+- [First session](https://github.com/chriswessells/local-memory-mcp/wiki/First-Session)
+- [Upgrade from v0.1](https://github.com/chriswessells/local-memory-mcp/wiki/Migration)
 
----
+**Using memory**
 
-## Quick links
+- [All 29 tools](https://github.com/chriswessells/local-memory-mcp/wiki/Tools-Reference)
+- [Search and retrieval](https://github.com/chriswessells/local-memory-mcp/wiki/Search-and-Retrieval)
+- [Stores and backups](https://github.com/chriswessells/local-memory-mcp/wiki/Multi-Store)
+- [Agent prompts](https://github.com/chriswessells/local-memory-mcp/wiki/System-Prompt-Guide)
+- [Best practices](https://github.com/chriswessells/local-memory-mcp/wiki/Best-Practices)
 
-### User docs
-- [Installation](Installation) — install script, manual build, supported platforms
-- [Configuration](Configuration) — MCP config, environment variables
-- [Tools Reference](Tools-Reference) — all 29 tools with parameters and examples
-- [System Prompt Guide](System-Prompt-Guide) — how to write agent prompts for the memory system
-- [Best Practices](Best-Practices) — strategies, namespaces, consolidation, graph patterns
-- [Multi-Store](Multi-Store) — isolated memory contexts per project
+**Development**
 
-### Developer docs
-- [Architecture](Architecture) — system design, components, key decisions
-- [Data Model](Data-Model) — full SQLite schema
-- [Contributing](Contributing) — design → review → code → review workflow
-- [Architecture Decision Records](Architecture-Decision-Records) — pivots and settled choices
+- [Architecture](https://github.com/chriswessells/local-memory-mcp/wiki/Architecture)
+- [Data model](https://github.com/chriswessells/local-memory-mcp/wiki/Data-Model)
+- [Design decisions](https://github.com/chriswessells/local-memory-mcp/wiki/Architecture-Decision-Records)
+- [Specification index](https://github.com/chriswessells/local-memory-mcp/wiki/Specification-Index)
+- [Contributing](https://github.com/chriswessells/local-memory-mcp/wiki/Contributing)
 
----
-
-## Supported platforms
-
-| Platform | Binary |
-|----------|--------|
-| macOS arm64 | `aarch64-apple-darwin` |
-| macOS x86_64 | `x86_64-apple-darwin` |
-| Linux x86_64 | `x86_64-unknown-linux-gnu` |
-| Linux aarch64 | `aarch64-unknown-linux-gnu` |
+[Source at 91ee8f7](https://github.com/chriswessells/local-memory-mcp/blob/91ee8f7d584d728a7ad4e9c65d29af0d7862053e/README.md) · [Releases](https://github.com/chriswessells/local-memory-mcp/releases) · [0.2.2 issue tracker](https://github.com/chriswessells/local-memory-mcp/milestone/1)

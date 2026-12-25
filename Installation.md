@@ -1,87 +1,33 @@
 # Installation
 
-## One-line install (macOS and Linux)
+## macOS and Linux
+
+The installer supports Apple Silicon and Linux on x86_64 or ARM64. Download the script, inspect it and run it from the same directory.
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fsSL \
-  https://raw.githubusercontent.com/chriswessells/local-memory-mcp/main/install.sh | bash
+curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/chriswessells/local-memory-mcp/main/install.sh -o install.sh
+less install.sh
+bash install.sh
 ```
 
-The script:
-1. Detects your platform
-2. Downloads the release binary from GitHub
-3. Verifies the SHA256 checksum
-4. Installs to `~/.local/bin/local-memory-mcp`
-5. Prints the MCP config snippet to add
+The [installer](https://github.com/chriswessells/local-memory-mcp/blob/91ee8f7d584d728a7ad4e9c65d29af0d7862053e/install.sh) checks the release checksum and installs into `~/.local/bin` by default. For a custom location, run `INSTALL_DIR=/your/bin bash install.sh` instead. Copy the printed configuration into your MCP client.
 
-### Custom install directory
+## Windows x86_64
 
-```bash
-INSTALL_DIR=/usr/local/bin \
-  curl --proto '=https' --tlsv1.2 -fsSL \
-  https://raw.githubusercontent.com/chriswessells/local-memory-mcp/main/install.sh | bash
-```
-
-### Supported platforms
-
-| Platform | Status |
-|----------|--------|
-| macOS arm64 (Apple Silicon) | Supported |
-| macOS x86_64 (Intel) | Supported |
-| Linux x86_64 | Supported |
-| Linux aarch64 | Supported |
-| Windows | Build from source |
-
----
+Download the `x86_64-pc-windows-msvc` archive and checksums from [Releases](https://github.com/chriswessells/local-memory-mcp/releases). Compare the archive’s SHA-256 with the published value, extract the executable and set the MCP command to its absolute path. Escape backslashes in JSON, for example `"C:\\Tools\\local-memory-mcp.exe"`.
 
 ## Build from source
 
-Requires Rust stable (1.75+) and `cargo`.
+Install Rust, Cargo and a C compiler for bundled SQLite.
 
 ```bash
 git clone https://github.com/chriswessells/local-memory-mcp.git
 cd local-memory-mcp
-cargo build --release
-# binary at: target/release/local-memory-mcp
+cargo build --locked --release
 ```
 
-Or install directly to your Cargo bin directory:
-
-```bash
-cargo install --path .
-```
-
-### Dependencies
-
-All dependencies are compiled into the binary — no system libraries needed. SQLite, FTS5, and sqlite-vec are bundled via `rusqlite`'s `bundled` feature.
-
----
-
-## Verify the installation
-
-```bash
-local-memory-mcp --version   # not yet implemented — check with:
-which local-memory-mcp
-```
-
----
-
-## Data location
-
-Memory stores are kept at `~/.local-memory-mcp/`. Override with the `LOCAL_MEMORY_HOME` environment variable.
-
-```
-~/.local-memory-mcp/
-├── default.db    ← opened on startup
-├── work.db       ← additional stores
-└── ...
-```
-
----
+Use the executable under `target/release`. See [Configuration](https://github.com/chriswessells/local-memory-mcp/wiki/Configuration) and [First session](https://github.com/chriswessells/local-memory-mcp/wiki/First-Session) to verify the installation. The server waits for MCP messages on standard input when launched directly.
 
 ## Uninstall
 
-```bash
-rm ~/.local/bin/local-memory-mcp
-rm -rf ~/.local-memory-mcp   # removes all memory data
-```
+Stop the client, remove the server entry and remove the installed executable. Keep the [store directory](https://github.com/chriswessells/local-memory-mcp/wiki/Multi-Store) if you want to reuse your records.

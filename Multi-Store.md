@@ -1,108 +1,32 @@
-# Multi-Store
+# Managing stores
 
-`local-memory-mcp` supports multiple isolated memory stores. Each store is a separate SQLite file. One store is active at a time.
+Each store is a SQLite database in `LOCAL_MEMORY_HOME` (default `~/.local-memory-mcp`). The server opens `default.db` at startup. All subsequent requests share the active store on that server.
 
----
+## Choose a scope
 
-## How it works
+| Need | Use |
+|---|---|
+| Separate project databases | `store.switch` with a stable name |
+| Multiple topics in one database | A namespace such as `/atlas/decisions` |
+| Separate histories within a store | A consistent `actor_id` for each user or agent |
+| Independent running clients | Separate absolute `LOCAL_MEMORY_HOME` directories |
 
-```
-~/.local-memory-mcp/
-├── default.db    ← opened on startup
-├── work.db       ← switch with memory.switch_store
-├── research.db
-└── ...
-```
+Actor IDs are supplied by the caller. Restrict filesystem and client access accordingly.
 
-On startup, `default.db` is opened (created if new). All tool calls operate against the active store. Switching stores closes the current connection and opens the new one — there is no cross-store query.
+## Switch and verify
 
----
+1. Call `store.list` with `{}` and check the spelling. Switching to a new name creates a database.
+2. Call `store.switch` with `{"name":"atlas"}`. Use 1–64 ASCII letters, digits, underscores or hyphens, starting with a letter or digit. Avoid Windows device names.
+3. Call `store.current` with `{}` before writing. To return, switch to `default`.
 
-## Tools
+If a switch fails, explicitly reopen the previous store and check its name. The previous connection may already be closed ([#8](https://github.com/chriswessells/local-memory-mcp/issues/8)).
 
-### Switch the active store
+## Back up and restore
 
-```
-memory.switch_store(name="work")
-→ {"store": "work"}
-```
+Stop all clients using the directory. Copy the whole directory, including any SQLite sidecar files, to a separate location. To test the backup, start a single client with `LOCAL_MEMORY_HOME` pointing at a disposable copy, switch to the expected store and retrieve a known record. Keep the original directory until verification succeeds.
 
-Creates the store if it doesn't exist. The new store gets a fresh schema on first use.
+## Deletion precautions for v0.2.1
 
-### Check which store is active
+Avoid `store.delete` while any instance uses the target. A differently capitalized name can refer to the active file ([#5](https://github.com/chriswessells/local-memory-mcp/issues/5)), and another server can hold the target open ([#6](https://github.com/chriswessells/local-memory-mcp/issues/6)). Back up first. Never remove WAL or SHM files manually.
 
-```
-memory.current_store()
-→ {"store": "work"}
-```
-
-### List all stores
-
-```
-memory.list_stores()
-→ [{name: "default", path: "~/.local-memory-mcp/default.db", size_bytes: 204800},
-   {name: "work", path: "~/.local-memory-mcp/work.db", size_bytes: 8192}]
-```
-
-### Delete a store
-
-```
-memory.delete_store(name="old-project")
-→ {"deleted": true}
-```
-
-You cannot delete the currently active store. Switch to a different store first.
-
----
-
-## When to use multiple stores
-
-**Good reasons to switch stores:**
-- Different people or AI agents with strict data isolation requirements
-- Compliance boundary — data that must not mix
-- Clean-slate testing environment
-- Archiving a completed project while starting fresh
-
-**Use namespaces instead when:**
-- Organizing memories within a single project (`/project/decisions`, `/project/facts`)
-- Separating memory types for the same actor (`semantic` vs `summary` strategy)
-- Anything where you might want cross-project recall
-
----
-
-## Backup and restore
-
-A store is a single file. Backup is a file copy:
-
-```bash
-cp ~/.local-memory-mcp/work.db ~/backups/work-$(date +%Y%m%d).db
-```
-
-Restore by copying back. Make sure `local-memory-mcp` is not running (or has switched to a different store) before overwriting.
-
----
-
-## Store naming rules
-
-Store names must be 1–64 characters: alphanumeric, hyphens (`-`), and underscores (`_`). No path separators, no dots. Examples:
-
-```
-default         ✓
-work            ✓
-my-project      ✓
-project_2026    ✓
-../escape       ✗
-.hidden         ✗
-```
-
----
-
-## Environment variable override
-
-Set `LOCAL_MEMORY_HOME` to store all `.db` files in a different directory:
-
-```bash
-LOCAL_MEMORY_HOME=/Volumes/external/memories local-memory-mcp
-```
-
-All stores (including `default.db`) will be read from and written to that directory.
+[Storage design](https://github.com/chriswessells/local-memory-mcp/blob/91ee8f7d584d728a7ad4e9c65d29af0d7862053e/design/core-db-layer.md) · [Store implementation](https://github.com/chriswessells/local-memory-mcp/blob/91ee8f7d584d728a7ad4e9c65d29af0d7862053e/src/store.rs)
